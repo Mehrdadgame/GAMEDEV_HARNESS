@@ -1,0 +1,19 @@
+name: Verify Harness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-verifiers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check Python syntax
+        run: python3 -m py_compile scripts/verify_unity.py scripts/verify_unreal.py tests/test_verifiers.py
+      - name: Run verifier regression tests
+        run: python3 tests/test_verifiers.py

@@ -7,6 +7,13 @@ Checks recursively for `.cpp` and `.h` files under a target directory (or a sing
                (default Unreal boilerplate comments do not count).
       * UE002: `GetAllActorsOfClass` inside `Tick()` or `TickComponent()`.
       * UE003: Hardcoded `LoadObject` inside `Tick()` or `TickComponent()`.
+      * UE004: Synchronous `LoadSynchronous()` inside `Tick()` or `TickComponent()`.
+  - Warnings (exit code 0, or 1 with --strict):
+      * UE101: `LoadSynchronous()` outside `Tick()` / `TickComponent()` (prefer async load).
+      * UE102: `SpawnActor` / `SpawnActorDeferred` inside `Tick()` / `TickComponent()`.
+      * UE103: `GetPlayerCharacter` / `GetPlayerPawn` / `GetPlayerController` inside `Tick()`.
+      * UE104: Legacy input bindings (`BindAxis` or non-Enhanced `BindAction`).
+      * UE105: `Cast<` inside `Tick()` / `TickComponent()` (cache references or use interfaces).
 """
 
 from __future__ import annotations
@@ -18,7 +25,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, List, Pattern, Sequence, Tuple
+from typing import Iterable, List, Pattern, Sequence, Set, Tuple
 
 SKIP_DIRS = {
     ".git",
@@ -66,10 +73,37 @@ TICK_BODY_RULES: Tuple[Rule, ...] = (
         pattern=re.compile(r"\bLoadObject\s*(?:<|\()"),
         message="Avoid synchronous LoadObject inside {method}(); use TSoftObjectPtr<T> and async loading before Tick.",
     ),
+    Rule(
+        rule_id="UE004",
+        severity="ERROR",
+        pattern=re.compile(r"\bLoadSynchronous\s*\("),
+        message="Avoid blocking LoadSynchronous() inside {method}(); use FStreamableManager::RequestAsyncLoad.",
+    ),
+    Rule(
+        rule_id="UE102",
+        severity="WARNING",
+        pattern=re.compile(r"\bSpawnActor(?:Deferred)?\s*(?:<|\()"),
+        message="Avoid SpawnActor inside {method}(); use timers, events, or object pooling.",
+    ),
+    Rule(
+        rule_id="UE103",
+        severity="WARNING",
+        pattern=re.compile(r"\bGetPlayer(?:Character|Pawn|Controller)\s*\("),
+        message="Avoid GetPlayer*() inside {method}(); cache the player reference on BeginPlay or via delegate.",
+    ),
+    Rule(
+        rule_id="UE105",
+        severity="WARNING",
+        pattern=re.compile(r"\bCast\s*<"),
+        message="Avoid repeated Cast<T>() inside {method}(); cache typed pointers or use a UInterface.",
+    ),
 )
 
 CAN_EVER_TICK_RE = re.compile(r"\bbCanEverTick\s*=\s*true\b")
 TICK_METHOD_RE = re.compile(r"\bvoid\s+(?:[A-Za-z_]\w*::)?(Tick|TickComponent)\s*\(")
+LOAD_SYNC_RE = re.compile(r"\bLoadSynchronous\s*\(")
+LEGACY_BIND_AXIS_RE = re.compile(r"\bBindAxis\s*\(")
+BIND_ACTION_CALL_RE = re.compile(r"([A-Za-z_]\w*)?\s*(?:->|\.)\s*BindAction\s*\(")
 
 BOILERPLATE_TICK_COMMENT_RE = re.compile(
     r"set this to call tick\(\) every frame"
@@ -252,7 +286,6 @@ def is_substantive_comment(text: str) -> bool:
     cleaned = BOILERPLATE_TICK_COMMENT_RE.sub("", text).strip(" \t-*:/!.,;")
     if not cleaned or TODO_ONLY_RE.match(cleaned):
         return False
-    # Strip trailing/leading label tags like "TODO:" while checking remaining reason
     cleaned = re.sub(r"^(?:todo|fixme|hack)\s*:\s*", "", cleaned, flags=re.IGNORECASE).strip()
     words = WORD_RE.findall(cleaned)
     letter_count = sum(len(w) for w in words)
@@ -265,7 +298,6 @@ def has_tick_justification(raw_lines: Sequence[str], masked_lines: Sequence[str]
     if any(is_substantive_comment(c) for c in inline_comments):
         return True
 
-    # Inspect contiguous comment-only lines immediately above line_idx
     gathered: List[str] = []
     idx = line_idx - 1
     while idx >= 0:
@@ -274,7 +306,6 @@ def has_tick_justification(raw_lines: Sequence[str], masked_lines: Sequence[str]
         raw_prev = raw_lines[idx].strip()
         if not raw_prev:
             break
-        # Accept //..., /*...*/, or continuation lines inside a block comment (* ...)
         if raw_prev.startswith(("//", "/*", "*")) or raw_prev.endswith("*/"):
             stripped = raw_prev.lstrip("/* ").rstrip("*/ ").strip()
             if stripped:
@@ -298,7 +329,6 @@ def find_tick_bodies(masked: str) -> List[Tuple[str, int, int]]:
 
     for match in TICK_METHOD_RE.finditer(masked):
         method_name = match.group(1)
-        # Match closing ')' of the parameter list starting at the '('
         open_paren = match.end() - 1
         depth_p = 1
         cur = open_paren + 1
@@ -311,7 +341,6 @@ def find_tick_bodies(masked: str) -> List[Tuple[str, int, int]]:
         if depth_p != 0:
             continue
 
-        # Skip whitespace and trailing C++ method qualifiers (override, final, const, noexcept)
         while cur < n:
             if masked[cur].isspace():
                 cur += 1
@@ -380,12 +409,18 @@ def scan_file(file_path: Path) -> List[Finding]:
                 )
             )
 
-    # Rules UE002 / UE003 inside Tick() and TickComponent()
+    # Tick() and TickComponent() checks (track ranges to avoid double-reporting LoadSynchronous)
+    tick_ranges: List[Tuple[int, int]] = []
+    tick_load_sync_offsets: Set[int] = set()
     for method_name, body_start, body_end in find_tick_bodies(masked):
+        tick_ranges.append((body_start, body_end))
         body = masked[body_start:body_end]
         for rule in TICK_BODY_RULES:
             for match in rule.pattern.finditer(body):
-                line_no = offset_to_line(line_starts, body_start + match.start())
+                abs_offset = body_start + match.start()
+                if rule.rule_id == "UE004":
+                    tick_load_sync_offsets.add(abs_offset)
+                line_no = offset_to_line(line_starts, abs_offset)
                 snippet = raw_lines[line_no - 1].strip() if 1 <= line_no <= len(raw_lines) else ""
                 findings.append(
                     Finding(
@@ -398,7 +433,64 @@ def scan_file(file_path: Path) -> List[Finding]:
                     )
                 )
 
-    findings.sort(key=lambda f: (f.line_no, f.rule_id))
+    # UE101: LoadSynchronous outside Tick() / TickComponent()
+    for match in LOAD_SYNC_RE.finditer(masked):
+        abs_offset = match.start()
+        if abs_offset in tick_load_sync_offsets:
+            continue
+        if any(start <= abs_offset < end for start, end in tick_ranges):
+            continue
+        line_no = offset_to_line(line_starts, abs_offset)
+        snippet = raw_lines[line_no - 1].strip() if 1 <= line_no <= len(raw_lines) else ""
+        findings.append(
+            Finding(
+                rule_id="UE101",
+                severity="WARNING",
+                file_path=file_path,
+                line_no=line_no,
+                message="Avoid synchronous LoadSynchronous() where possible; prefer FStreamableManager::RequestAsyncLoad.",
+                snippet=snippet,
+            )
+        )
+
+    # UE104: Legacy input bindings (BindAxis or non-Enhanced BindAction)
+    for match in LEGACY_BIND_AXIS_RE.finditer(masked):
+        line_no = offset_to_line(line_starts, match.start())
+        snippet = raw_lines[line_no - 1].strip() if 1 <= line_no <= len(raw_lines) else ""
+        findings.append(
+            Finding(
+                rule_id="UE104",
+                severity="WARNING",
+                file_path=file_path,
+                line_no=line_no,
+                message="Avoid legacy BindAxis(); migrate to Enhanced Input (UInputMappingContext / UInputAction).",
+                snippet=snippet,
+            )
+        )
+
+    for match in BIND_ACTION_CALL_RE.finditer(masked):
+        receiver = match.group(1) or ""
+        if "enhanced" in receiver.lower():
+            continue
+        # Only inspect the current statement so a prior line's EnhancedInputComponent never masks a legacy call
+        stmt_start = max(masked.rfind(";", 0, match.start()) + 1, masked.rfind("\n", 0, match.start()) + 1)
+        stmt_prefix = masked[stmt_start : match.start()]
+        if "EnhancedInputComponent" in stmt_prefix:
+            continue
+        line_no = offset_to_line(line_starts, match.start())
+        snippet = raw_lines[line_no - 1].strip() if 1 <= line_no <= len(raw_lines) else ""
+        findings.append(
+            Finding(
+                rule_id="UE104",
+                severity="WARNING",
+                file_path=file_path,
+                line_no=line_no,
+                message="Avoid legacy BindAction(); use UEnhancedInputComponent::BindAction with Enhanced Input.",
+                snippet=snippet,
+            )
+        )
+
+    findings.sort(key=lambda f: (f.line_no, 0 if f.severity == "ERROR" else 1, f.rule_id))
     return findings
 
 
@@ -437,7 +529,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Treat any warnings as errors and exit with code 1.",
+        help="Treat warnings as errors and exit with code 1.",
     )
     args = parser.parse_args(argv)
 

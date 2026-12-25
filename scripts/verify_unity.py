@@ -8,8 +8,16 @@ Checks recursively for `.cs` files under a target directory (or a single file):
       * UNITY003: FindObjectOfType / FindObjectsOfType
       * UNITY004: Camera.main
       * UNITY005: LINQ (.Where(, .Select(, .ToList()
-  - Warnings (exit code 0, or 1 with --strict): Anywhere in .cs files:
-      * UNITY101: Resources.Load (recommends Addressables)
+      * UNITY006: FindFirstObjectByType / FindAnyObjectByType / FindObjectsByType
+      * UNITY007: Allocating Physics/Physics2D queries (*All, Physics.OverlapSphere/Box/Capsule)
+  - Warnings (exit code 0, or 1 with --strict):
+      * UNITY101: Resources.Load / LoadAll / LoadAsync (anywhere in file; recommends Addressables)
+      * UNITY102: Empty Update() / FixedUpdate() / LateUpdate() body (hidden lifecycle cost)
+      * UNITY103: SendMessage / BroadcastMessage (anywhere in file; reflection overhead)
+      * UNITY104: Debug.Log / LogWarning / LogFormat inside hot loops
+      * UNITY105: new List< / Dictionary< / HashSet< inside hot loops
+      * UNITY106: Instantiate / Destroy inside hot loops (recommends ObjectPool<T>)
+      * UNITY107: Interpolated string ($"...") inside hot loops (GC allocation)
 """
 
 from __future__ import annotations
@@ -88,6 +96,39 @@ HOT_LOOP_RULES: Tuple[Rule, ...] = (
         pattern=re.compile(r"\.(?:Where|Select|ToList)\s*\("),
         message="Avoid LINQ allocations inside {method}(); use a zero-alloc for loop and reusable buffers.",
     ),
+    Rule(
+        rule_id="UNITY006",
+        severity="ERROR",
+        pattern=re.compile(r"\bFind(?:First|Any)ObjectByType\b|\bFindObjectsByType\b"),
+        message="Avoid Find*Object(s)ByType inside {method}(); cache references or use a registry/event.",
+    ),
+    Rule(
+        rule_id="UNITY007",
+        severity="ERROR",
+        pattern=re.compile(
+            r"\bPhysics\.(?:RaycastAll|SphereCastAll|BoxCastAll|CapsuleCastAll|OverlapSphere|OverlapBox|OverlapCapsule)\s*\("
+            r"|\bPhysics2D\.(?:RaycastAll|BoxCastAll|CircleCastAll|CapsuleCastAll|OverlapBoxAll|OverlapCircleAll|OverlapAreaAll|OverlapPointAll)\s*\("
+        ),
+        message="Avoid allocating physics queries inside {method}(); use *NonAlloc with a pre-allocated buffer.",
+    ),
+    Rule(
+        rule_id="UNITY104",
+        severity="WARNING",
+        pattern=re.compile(r"\bDebug\.(?:Log|LogWarning|LogFormat)\s*\("),
+        message="Avoid Debug.Log* inside {method}(); console formatting and logging cause per-frame overhead.",
+    ),
+    Rule(
+        rule_id="UNITY105",
+        severity="WARNING",
+        pattern=re.compile(r"\bnew\s+(?:List|Dictionary|HashSet)\s*<"),
+        message="Avoid allocating collections inside {method}(); reuse a pre-allocated field and Clear() it.",
+    ),
+    Rule(
+        rule_id="UNITY106",
+        severity="WARNING",
+        pattern=re.compile(r"\b(?:Instantiate|Destroy|DestroyImmediate)\s*\("),
+        message="Avoid Instantiate/Destroy inside {method}(); use UnityEngine.Pool.ObjectPool<T> for frequent spawns.",
+    ),
 )
 
 FILE_WIDE_RULES: Tuple[Rule, ...] = (
@@ -96,6 +137,12 @@ FILE_WIDE_RULES: Tuple[Rule, ...] = (
         severity="WARNING",
         pattern=re.compile(r"\bResources\.Load(?:All|Async)?\b"),
         message="Avoid Resources.Load(); prefer Addressables (Addressables.LoadAssetAsync<T> / AssetReferenceT<T>).",
+    ),
+    Rule(
+        rule_id="UNITY103",
+        severity="WARNING",
+        pattern=re.compile(r"\b(?:SendMessage|BroadcastMessage)(?:Upwards)?\s*\("),
+        message="Avoid SendMessage/BroadcastMessage; use C# events, delegates, or direct interfaces.",
     ),
 )
 
@@ -106,15 +153,18 @@ def _mask_char(ch: str) -> str:
     return "\n" if ch == "\n" else " "
 
 
-def mask_csharp_comments_and_strings(source: str) -> str:
+def mask_csharp_comments_and_strings(source: str) -> Tuple[str, List[int]]:
     """Replace C# comments and string/char literal contents with spaces.
 
     Newlines are preserved so offsets map cleanly to original line numbers.
     Executable expressions inside interpolated strings ($"...{expr}...") are
     kept intact so hot-loop violations inside interpolation are still caught.
+
+    Returns (masked_source, interpolated_string_start_offsets).
     """
     n = len(source)
     out: List[str] = []
+    interp_offsets: List[int] = []
     i = 0
     # Stack entries: (is_verbatim, brace_depth_inside_interpolation)
     interp_stack: List[Tuple[bool, int]] = []
@@ -212,14 +262,17 @@ def mask_csharp_comments_and_strings(source: str) -> str:
 
         # Prefixed strings: $@"...", @$"...", $"...", @"..."
         if ch == "$" and nxt == "@" and i + 2 < n and source[i + 2] == '"':
+            interp_offsets.append(i)
             out.append('  "')
             i = consume_string_content(i + 3, is_verbatim=True, is_interp=True)
             continue
         if ch == "@" and nxt == "$" and i + 2 < n and source[i + 2] == '"':
+            interp_offsets.append(i)
             out.append('  "')
             i = consume_string_content(i + 3, is_verbatim=True, is_interp=True)
             continue
         if ch == "$" and nxt == '"':
+            interp_offsets.append(i)
             out.append(' "')
             i = consume_string_content(i + 2, is_verbatim=False, is_interp=True)
             continue
@@ -256,7 +309,7 @@ def mask_csharp_comments_and_strings(source: str) -> str:
         out.append(ch)
         i += 1
 
-    return "".join(out)
+    return "".join(out), interp_offsets
 
 
 def build_line_starts(text: str) -> List[int]:
@@ -271,13 +324,14 @@ def offset_to_line(line_starts: Sequence[int], offset: int) -> int:
     return bisect.bisect_right(line_starts, offset)
 
 
-def find_lifecycle_bodies(masked: str) -> List[Tuple[str, int, int]]:
-    """Return list of (method_name, body_start_offset, body_end_offset)."""
-    bodies: List[Tuple[str, int, int]] = []
+def find_lifecycle_bodies(masked: str) -> List[Tuple[str, int, int, int]]:
+    """Return list of (method_name, decl_offset, body_start_offset, body_end_offset)."""
+    bodies: List[Tuple[str, int, int, int]] = []
     n = len(masked)
 
     for match in METHOD_DECL_RE.finditer(masked):
         method_name = match.group(1)
+        decl_offset = match.start()
         pos = match.end()
         while pos < n and masked[pos].isspace():
             pos += 1
@@ -297,7 +351,7 @@ def find_lifecycle_bodies(masked: str) -> List[Tuple[str, int, int]]:
                     depth -= 1
                 cur += 1
             if depth == 0:
-                bodies.append((method_name, body_start, cur - 1))
+                bodies.append((method_name, decl_offset, body_start, cur - 1))
             continue
 
         # Expression-bodied member: => ... ;
@@ -320,7 +374,7 @@ def find_lifecycle_bodies(masked: str) -> List[Tuple[str, int, int]]:
                 elif ch == "}":
                     brace = max(0, brace - 1)
                 elif ch == ";" and paren == 0 and bracket == 0 and brace == 0:
-                    bodies.append((method_name, body_start, cur))
+                    bodies.append((method_name, decl_offset, body_start, cur))
                     break
                 cur += 1
 
@@ -342,14 +396,30 @@ def collect_cs_files(target: Path) -> List[Path]:
 
 def scan_file(file_path: Path) -> List[Finding]:
     source = file_path.read_text(encoding="utf-8-sig", errors="replace")
-    masked = mask_csharp_comments_and_strings(source)
+    masked, interp_offsets = mask_csharp_comments_and_strings(source)
     raw_lines = source.splitlines()
     line_starts = build_line_starts(source)
     findings: List[Finding] = []
 
     # Hot-loop checks inside Update / FixedUpdate / LateUpdate
-    for method_name, body_start, body_end in find_lifecycle_bodies(masked):
+    for method_name, decl_offset, body_start, body_end in find_lifecycle_bodies(masked):
         body = masked[body_start:body_end]
+
+        if body.strip() == "":
+            line_no = offset_to_line(line_starts, decl_offset)
+            snippet = raw_lines[line_no - 1].strip() if 1 <= line_no <= len(raw_lines) else ""
+            findings.append(
+                Finding(
+                    rule_id="UNITY102",
+                    severity="WARNING",
+                    file_path=file_path,
+                    line_no=line_no,
+                    message=f"Remove empty {method_name}() method to avoid unnecessary Unity lifecycle overhead.",
+                    snippet=snippet,
+                )
+            )
+            continue
+
         for rule in HOT_LOOP_RULES:
             for match in rule.pattern.finditer(body):
                 line_no = offset_to_line(line_starts, body_start + match.start())
@@ -361,6 +431,25 @@ def scan_file(file_path: Path) -> List[Finding]:
                         file_path=file_path,
                         line_no=line_no,
                         message=rule.message.format(method=method_name),
+                        snippet=snippet,
+                    )
+                )
+
+        # UNITY107: interpolated strings inside hot loops
+        for offset in interp_offsets:
+            if body_start <= offset < body_end:
+                line_no = offset_to_line(line_starts, offset)
+                snippet = raw_lines[line_no - 1].strip() if 1 <= line_no <= len(raw_lines) else ""
+                findings.append(
+                    Finding(
+                        rule_id="UNITY107",
+                        severity="WARNING",
+                        file_path=file_path,
+                        line_no=line_no,
+                        message=(
+                            f"Avoid interpolated string allocation ($\"...\") inside {method_name}(); "
+                            "format only when values change."
+                        ),
                         snippet=snippet,
                     )
                 )
@@ -420,7 +509,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Treat warnings (e.g., Resources.Load) as errors and exit with code 1.",
+        help="Treat warnings as errors and exit with code 1.",
     )
     args = parser.parse_args(argv)
 
