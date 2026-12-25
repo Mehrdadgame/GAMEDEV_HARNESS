@@ -1,5 +1,7 @@
 # GameDev Agent Harness
 
+[![Verify Harness](https://github.com/Mehrdadgame/GAMEDEV_HARNESS/actions/workflows/verify.yml/badge.svg)](https://github.com/Mehrdadgame/GAMEDEV_HARNESS/actions/workflows/verify.yml)
+
 A harness-agnostic repository that turns coding agents (**Google Antigravity**, **OpenAI Codex**, and **Claude Code**) into a **Senior Game Engine Architect & Performance Engineer**.
 
 Instead of blindly generating legacy, inaccessible, or GC-heavy game code, the agent loads domain-specific skills on demand, proactively warns against suboptimal patterns, proposes modern scalable alternatives, enforces engine-version/pragmatism/output-contract guardrails, and runs automated Python static verifiers before completing any task.
@@ -9,7 +11,7 @@ Instead of blindly generating legacy, inaccessible, or GC-heavy game code, the a
 ## Repository Structure
 
 ```text
-gamedev-agent-harness/
+GAMEDEV_HARNESS/
 ├── AGENTS.md                                      # Master router & global rules
 ├── README.md                                      # Setup & usage guide
 ├── .github/
@@ -40,12 +42,23 @@ gamedev-agent-harness/
 
 ## Quick Install
 
-Copy `AGENTS.md`, `.agents/`, and `scripts/` into the root of your existing Unity or Unreal project:
+Clone [GAMEDEV_HARNESS](https://github.com/Mehrdadgame/GAMEDEV_HARNESS) and copy `AGENTS.md`, `.agents/`, and `scripts/` into the root of your existing Unity or Unreal project.
+
+**macOS / Linux:**
 
 ```bash
-git clone <your-github-repo-url> gamedev-agent-harness
-cp -r gamedev-agent-harness/AGENTS.md gamedev-agent-harness/.agents gamedev-agent-harness/scripts /path/to/your-game-project/
+git clone https://github.com/Mehrdadgame/GAMEDEV_HARNESS.git
+cp -r GAMEDEV_HARNESS/AGENTS.md GAMEDEV_HARNESS/.agents GAMEDEV_HARNESS/scripts /path/to/your-game-project/
 ```
+
+**Windows (PowerShell):**
+
+```powershell
+git clone https://github.com/Mehrdadgame/GAMEDEV_HARNESS.git
+Copy-Item -Recurse -Force GAMEDEV_HARNESS\AGENTS.md, GAMEDEV_HARNESS\.agents, GAMEDEV_HARNESS\scripts -Destination C:\path\to\your-game-project\
+```
+
+To pull future rule and verifier updates, run `git pull` inside your cloned `GAMEDEV_HARNESS` folder and overwrite `AGENTS.md`, `.agents/`, and `scripts/` in your project root. For automated checks on your game repo's pull requests, see the [CI Integration](#ci-integration-in-your-game-repo-github-actions) snippet below.
 
 ---
 
