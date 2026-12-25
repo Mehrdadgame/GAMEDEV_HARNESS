@@ -1,6 +1,6 @@
 # GameDev Agent Harness
 
-[![Verify Harness](https://github.com/Mehrdadgame/GAMEDEV_HARNESS/actions/workflows/verify.yml/badge.svg)](https://github.com/Mehrdadgame/GAMEDEV_HARNESS/actions/workflows/verify.yml)
+[![GameDev Harness Verification](https://github.com/Mehrdadgame/GAMEDEV_HARNESS/actions/workflows/verify-harness.yml/badge.svg)](https://github.com/Mehrdadgame/GAMEDEV_HARNESS/actions/workflows/verify-harness.yml)
 
 A harness-agnostic repository that turns coding agents (**Google Antigravity**, **OpenAI Codex**, and **Claude Code**) into a **Senior Game Engine Architect & Performance Engineer**.
 
@@ -16,7 +16,7 @@ GAMEDEV_HARNESS/
 ├── README.md                                      # Setup & usage guide
 ├── .github/
 │   └── workflows/
-│       └── verify.yml                             # CI workflow running verifier regression tests
+│       └── verify-harness.yml                     # CI workflow running tests & static checks
 ├── .agents/
 │   └── skills/
 │       ├── unity-architecture-perf/
@@ -29,8 +29,10 @@ GAMEDEV_HARNESS/
 │       │   └── SKILL.md                           # Rive State Machines, Data Binding, runtime perf
 │       ├── bot-ai-architecture/
 │       │   └── SKILL.md                           # FSM/BT/StateTree/Utility/GOAP, perception, tokens
-│       └── 2d-platformer-mechanics/
-│           └── SKILL.md                           # Wall-sliding, Dash, Coyote Time, FixedUpdate physics
+│       ├── 2d-platformer-mechanics/
+│       │   └── SKILL.md                           # Wall-sliding, Dash, Coyote Time, FixedUpdate physics
+│       └── rendering-shaders-vfx/
+│           └── SKILL.md                           # URP/HDRP, Lumen/Nanite, batching, overdraw, VFX
 ├── scripts/
 │   ├── verify_unity.py                            # Static analyzer for Unity C# anti-patterns
 │   └── verify_unreal.py                           # Static analyzer for Unreal C++ anti-patterns
@@ -88,6 +90,7 @@ The agent loads skills **on demand** and combines them across domains:
 - **Animated vector UI & 2D rigs:** `rive-interactive-ui`
 - **Bot / NPC AI (FSM, BT, StateTree, Utility AI, GOAP, perception, pathfinding, combat tokens):** `bot-ai-architecture` *(combined with `unity-architecture-perf` for ECS/DOTS at 500+ bots, or `unreal-architecture-perf` for Mass Entity + StateTree)*
 - **2D Platformer movement & camera feel:** `2d-platformer-mechanics`
+- **Rendering, Shaders & VFX (URP/HDRP, Lumen/Nanite, batching, overdraw, GPU budgets):** `rendering-shaders-vfx` *(combined with `unity-architecture-perf` or `unreal-architecture-perf`)*
 
 ---
 

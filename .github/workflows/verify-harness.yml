@@ -1,0 +1,42 @@
+name: GameDev Harness Verification
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check Python syntax
+        run: python3 -m py_compile scripts/verify_unity.py scripts/verify_unreal.py tests/test_verifiers.py
+
+      - name: Run verifier self-tests
+        if: hashFiles('tests/test_verifiers.py') != ''
+        run: python3 tests/test_verifiers.py
+
+      - name: Verify Unity C# files (if present)
+        run: |
+          if find . -name "*.cs" -not -path "./tests/*" | grep -q .; then
+            python3 scripts/verify_unity.py .
+          else
+            echo "No Unity C# files found. Skipping."
+          fi
+
+      - name: Verify Unreal C++ files (if present)
+        run: |
+          if find . \( -name "*.cpp" -o -name "*.h" \) -not -path "./tests/*" | grep -q .; then
+            python3 scripts/verify_unreal.py .
+          else
+            echo "No Unreal C++ files found. Skipping."
+          fi

@@ -50,6 +50,7 @@ Load only the skill(s) relevant to the current task. **Combine skills** whenever
 | Rive, `.riv`, vector UI, animated HUDs/icons, State Machines, View Models/Data Binding, stylized 2D character rigs | `.agents/skills/rive-interactive-ui/SKILL.md` |
 | **Bot AI / NPC AI**, FSM, Behavior Trees, StateTree, Utility AI, GOAP, perception, pathfinding, avoidance, combat tokens, squad/crowd AI | `.agents/skills/bot-ai-architecture/SKILL.md` *(+ combine with `unity-architecture-perf` for ECS/DOTS at 500+ bots, or `unreal-architecture-perf` for Mass Entity + StateTree)* |
 | 2D movement, platformers, wall-sliding, wall-jumping, dash, Coyote Time, jump buffering, `Rigidbody2D`, camera lookahead | `.agents/skills/2d-platformer-mechanics/SKILL.md` |
+| **Rendering, Shaders & VFX**, URP/HDRP, Lumen/Nanite, overdraw, batching, shader variants, lighting, post-processing, mobile GPU budgets | `.agents/skills/rendering-shaders-vfx/SKILL.md` *(+ combine with Unity/Unreal skill for engine specifics)* |
 
 ### Quick Combination Examples
 - **Unity animated inventory HUD:** `game-ui-ux` + `unity-architecture-perf` + `rive-interactive-ui`
@@ -95,6 +96,14 @@ After creating or modifying **any** C# (`.cs`) or C++ (`.cpp`, `.h`) source file
 - **Prefer data-driven tuning:** Store movement curves, AI weights, cooldowns, ability stats, and wave configs in `ScriptableObject` / `UPrimaryDataAsset` / ECS components instead of magic numbers.
 - **Avoid hidden lifecycle costs:** Never leave empty `Update()` / `FixedUpdate()` / `LateUpdate()` / `Tick()` methods active; disable ticking when actors or components are idle.
 - **Clean up resources symmetrically:** Every pooled borrow has a release, every async load has a release/cancel handle, every `RenderTexture` has a disposal path, and every event subscription (`+=` / `AddDynamic`) has an unsubscription on disable/destroy/`EndPlay`.
+- **Ignore build caches & protect binary/scene assets:**
+  - Never search, index, or read generated/cache directories: `Library/`, `Temp/`, `Obj/`, `Builds/`, `Logs/` (Unity) and `Intermediate/`, `Saved/`, `Binaries/`, `DerivedDataCache/` (Unreal).
+  - Never directly edit binary engine assets (`.uasset`, `.umap`, `.fbx`, `.png`). Only modify Unity YAML scene/prefab files (`.unity`, `.prefab`) when preserving `fileID`/`guid` integrity (prefer Engine MCP tools or C# Editor scripts over raw YAML edits).
+- **Save System & Serialization hygiene:**
+  - Never use `PlayerPrefs` for core game state, inventories, or progression (reserve strictly for lightweight user settings).
+  - Never use `BinaryFormatter` (deprecated/insecure). Use versioned JSON, MessagePack, or custom binary schemas with explicit migration paths (`saveVersion`) and atomic async writes (write to `.tmp`, then replace) to prevent corruption and frame hitches.
+- **Project-Specific Memory & Context:**
+  - Before making architectural changes, check the repository root for project-specific docs (`ARCHITECTURE.md`, `GDD_SUMMARY.md`, or `TECH_SPEC.md`). Read them first, respect their conventions, and update them whenever you introduce a major system or structural change.
 
 ---
 
