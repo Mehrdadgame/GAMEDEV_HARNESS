@@ -82,6 +82,12 @@ After creating or modifying **any** C# (`.cs`) or C++ (`.cpp`, `.h`) source file
 5. For legitimate Unreal `bCanEverTick = true` exceptions, add a substantive inline or preceding comment explaining *why* event-driven/timer updates are insufficient (boilerplate template comments do not count).
 6. After modifying the verifier scripts themselves, run `python3 tests/test_verifiers.py` and confirm all tests pass.
 
+### Optional Engine Automated Tests (When Engine CLI Is Available)
+When a project has engine tests and the local editor binary (or a CI runner) is available, run the relevant test suite after static verification passes:
+- **Unity EditMode / PlayMode:** `"$UNITY_EDITOR" -batchmode -nographics -projectPath . -runTests -testPlatform EditMode -testResults TestResults-EditMode.xml -logFile -` (omit `-quit`; the Unity Test Framework exits when done).
+- **Unreal Automation Tests:** `"$UE_EDITOR_CMD" MyGame.uproject -ExecCmds="Automation RunTests MyGame." -TestExit="Automation Test Queue Empty" -unattended -nopause -NullRHI -nosplash -log`.
+- If the engine binary is not installed in the current environment, skip cleanly and note it in the closing **Verification Result** summary.
+
 ---
 
 ## 5. Cross-Engine Engineering Guardrails

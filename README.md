@@ -158,6 +158,35 @@ python3 scripts/verify_unreal.py path/to/Source
 python3 tests/test_verifiers.py
 ```
 
+### Optional Engine Automated Tests (CLI)
+
+The Python verifiers perform fast static analysis with no engine install required. If your game project includes unit/integration tests and you have Unity or Unreal installed locally (or on a CI runner), you can also run headless engine tests:
+
+**Unity (EditMode / PlayMode):**
+
+```bash
+# Omit -quit so the Unity Test Framework exits cleanly after async tests finish
+"$UNITY_EDITOR" -batchmode -nographics -projectPath /path/to/UnityProject \
+  -runTests -testPlatform EditMode \
+  -testResults TestResults-EditMode.xml -logFile -
+
+"$UNITY_EDITOR" -batchmode -nographics -projectPath /path/to/UnityProject \
+  -runTests -testPlatform PlayMode \
+  -testResults TestResults-PlayMode.xml -logFile -
+```
+
+**Unreal Engine (Automation Tests):**
+
+```bash
+"$UE_EDITOR_CMD" /path/to/MyGame.uproject \
+  -ExecCmds="Automation RunTests MyGame." \
+  -TestExit="Automation Test Queue Empty" \
+  -ReportExportPath="/path/to/MyGame/Saved/TestReports" \
+  -unattended -nopause -NullRHI -nosplash -log
+```
+
+For GitHub Actions, run Unity tests with a licensed/GameCI runner (`game-ci/unity-test-runner`) and Unreal Automation Tests on a self-hosted runner that has the engine installed.
+
 ### CI Integration in Your Game Repo (GitHub Actions)
 
 ```yaml
