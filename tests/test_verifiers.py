@@ -122,6 +122,7 @@ public class Warnings : MonoBehaviour
         var temp = new List<int>();
         var obj = Instantiate(gameObject);
         var text = $"Count={temp.Count}";
+        float move = Input.GetAxisRaw("Horizontal");
     }
 
     private void LateUpdate()
@@ -133,7 +134,7 @@ public class Warnings : MonoBehaviour
         )
         res_default = run_verifier(VERIFY_UNITY, str(target))
         self.assertEqual(res_default.returncode, 0, res_default.stdout)
-        for code in ("UNITY101", "UNITY102", "UNITY103", "UNITY104", "UNITY105", "UNITY106", "UNITY107"):
+        for code in ("UNITY101", "UNITY102", "UNITY103", "UNITY104", "UNITY105", "UNITY106", "UNITY107", "UNITY108"):
             self.assertIn(code, res_default.stdout)
 
         res_strict = run_verifier(VERIFY_UNITY, "--strict", str(target))

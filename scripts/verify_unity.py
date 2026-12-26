@@ -18,6 +18,7 @@ Checks recursively for `.cs` files under a target directory (or a single file):
       * UNITY105: new List< / Dictionary< / HashSet< inside hot loops
       * UNITY106: Instantiate / Destroy inside hot loops (recommends ObjectPool<T>)
       * UNITY107: Interpolated string ($"...") inside hot loops (GC allocation)
+      * UNITY108: Legacy Input.GetAxis/GetButton/GetKey polling (recommends Unity Input System)
 """
 
 from __future__ import annotations
@@ -143,6 +144,12 @@ FILE_WIDE_RULES: Tuple[Rule, ...] = (
         severity="WARNING",
         pattern=re.compile(r"\b(?:SendMessage|BroadcastMessage)(?:Upwards)?\s*\("),
         message="Avoid SendMessage/BroadcastMessage; use C# events, delegates, or direct interfaces.",
+    ),
+    Rule(
+        rule_id="UNITY108",
+        severity="WARNING",
+        pattern=re.compile(r"\b(?:UnityEngine\.)?Input\.(?:GetAxis(?:Raw)?|GetButton(?:Down|Up)?|GetKey(?:Down|Up)?)\s*\("),
+        message="Avoid legacy UnityEngine.Input polling; prefer the Unity Input System (InputAction / InputActionReference).",
     ),
 )
 

@@ -21,6 +21,7 @@ Before generating or editing implementation code:
 1. **Identify every relevant skill** from the routing table below (combine skills whenever a task spans domains) and read them **in full** before responding.
 2. **Audit the user's request** for suboptimal tools or patterns, such as:
    - Legacy Unity uGUI `Canvas` / World-Space `Camera` UI for standard HUDs or menus instead of **UI Toolkit**
+   - Legacy Unity `Input.GetKey` / `Input.GetAxis` polling instead of the **Unity Input System** (`InputAction` / `InputActionReference`)
    - Raw Unreal UMG menus or legacy Axis/Action mappings instead of **CommonUI** and **Enhanced Input**
    - Heavy PNG sprite sheets or bloated Animator Controllers for interactive vector HUDs/rigs instead of **Rive**
    - Hundreds/thousands of `MonoBehaviour` instances or `AActor`/`ACharacter` actors for bots, swarms, crowds, or projectiles instead of **Unity ECS/DOTS** or **Unreal Mass Entity**
@@ -44,7 +45,7 @@ Load only the skill(s) relevant to the current task. **Combine skills** whenever
 
 | Task Domain / Triggers | Skill File(s) to Load |
 | --- | --- |
-| Unity C#, UI Toolkit, uGUI/Canvas, ECS/DOTS, Burst, Jobs, `ObjectPool`, Addressables, hot-path optimization | `.agents/skills/unity-architecture-perf/SKILL.md` |
+| Unity C#, UI Toolkit, Input System, uGUI/Canvas, ECS/DOTS, Burst, Jobs, `ObjectPool`, Addressables, hot-path optimization | `.agents/skills/unity-architecture-perf/SKILL.md` |
 | Unreal Engine C++/Blueprints, `Tick`, Mass Entity, CommonUI, Enhanced Input, GAS, Material Instances, `TSoftObjectPtr` | `.agents/skills/unreal-architecture-perf/SKILL.md` |
 | **Game UI/UX**, HUD layout, menus, inventory/settings UX, navigation, gamepad/touch focus, safe areas, accessibility, localization | `.agents/skills/game-ui-ux/SKILL.md` *(+ combine with Unity/Unreal skill for engine framework, and `rive-interactive-ui` if animated vector UI/HUD is needed)* |
 | Rive, `.riv`, vector UI, animated HUDs/icons, State Machines, View Models/Data Binding, stylized 2D character rigs | `.agents/skills/rive-interactive-ui/SKILL.md` |
@@ -76,7 +77,7 @@ After creating or modifying **any** C# (`.cs`) or C++ (`.cpp`, `.h`) source file
 
 ### Verification Policy
 1. Fix **every reported error** (exit code `1`) before finishing.
-2. Address or explicitly justify any **warnings** (e.g., `Resources.Load`, empty lifecycle hooks, `Instantiate`/`Debug.Log` in hot loops, `Cast<` / `SpawnActor` in `Tick`, legacy input bindings).
+2. Address or explicitly justify any **warnings** (e.g., `Resources.Load`, empty lifecycle hooks, `Instantiate`/`Debug.Log` in hot loops, legacy `UnityEngine.Input` calls, `Cast<` / `SpawnActor` in `Tick`, legacy Unreal input bindings).
 3. Re-run the verifier after each fix until it exits with code `0`.
 4. **Never** weaken, edit, skip, or bypass the verifier scripts to hide violations.
 5. For legitimate Unreal `bCanEverTick = true` exceptions, add a substantive inline or preceding comment explaining *why* event-driven/timer updates are insufficient (boilerplate template comments do not count).

@@ -15,6 +15,7 @@ Before writing code, **warn the user and recommend the modern alternative** if t
 - `GetComponent`, `FindObjectOfType`, `GameObject.Find`, `Camera.main`, LINQ, or string concatenation inside `Update` / `FixedUpdate` / `LateUpdate` → require **cached references** and **zero-alloc** code.
 - `Instantiate` / `Destroy` loops for projectiles, VFX, or enemies → recommend **`UnityEngine.Pool.ObjectPool<T>`**.
 - `Resources.Load()` → recommend **Addressables** (`Addressables.LoadAssetAsync<T>` / `AssetReferenceT<T>`).
+- Legacy `UnityEngine.Input` (`Input.GetKey`, `Input.GetAxis`, `Input.GetButtonDown`) → recommend the **Unity Input System** (`InputActionAsset`, `InputActionReference`, callbacks, control schemes, and rebinding).
 
 ---
 
@@ -162,7 +163,18 @@ Always reset velocity, timers, trails, and event hooks inside `actionOnGet` / `a
 
 ---
 
-## 5. Verification Checklist
+## 5. Input Architecture: Unity Input System
+
+- **Default choice:** Use the **Unity Input System** package (`UnityEngine.InputSystem`) with `InputActionAsset` / `InputActionReference`, action maps (`Gameplay`, `UI`), control schemes (Keyboard/Mouse, Gamepad, Touch), and built-in rebinding APIs.
+- **Avoid legacy `UnityEngine.Input` polling** (`Input.GetAxisRaw`, `Input.GetKeyDown`, `Input.GetButtonDown`) for production projects: it lacks multi-device hot-swapping, deadzone/processor pipelines, action-map gating, and clean runtime rebinding.
+- **Subscription hygiene:**
+  - Always bind named handler methods (`started`, `performed`, `canceled`) in `OnEnable()` and **unsubscribe symmetrically** in `OnDisable()`—never subscribe with anonymous lambdas you cannot unsubscribe.
+  - Enable/disable at the action-map owner level (e.g., `PlayerInput` or a dedicated input reader) so disabling one consumer never kills a shared action asset used by other systems.
+  - Latch discrete presses inside callbacks and consume them in `FixedUpdate()` for physics-driven gameplay.
+
+---
+
+## 6. Verification Checklist
 
 Before finishing any Unity C# task, run:
 

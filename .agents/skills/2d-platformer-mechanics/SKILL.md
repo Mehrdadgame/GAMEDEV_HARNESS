@@ -10,7 +10,8 @@ Use this skill whenever designing, tuning, or implementing 2D character movement
 ## Proactive Advisory Triggers
 
 Before writing code, **warn the user and recommend the proper pattern** if the request asks for:
-- Applying `Rigidbody2D` velocity/forces directly inside `Update()` → enforce **sampling input in `Update()`, applying physics strictly in `FixedUpdate()`**.
+- Applying `Rigidbody2D` velocity/forces directly inside `Update()` → enforce **sampling input in `Update()` or Input System callbacks, applying physics strictly in `FixedUpdate()`**.
+- Legacy `Input.GetAxisRaw` / `Input.GetButtonDown` / `Input.GetKeyDown` polling → recommend the **Unity Input System** (`InputActionReference` + named callbacks for gamepad/keyboard/touch, deadzones, and rebinding).
 - Ground/wall detection using `OnCollisionEnter2D` + `gameObject.tag == "Ground"` or allocating `OverlapBoxAll` / `RaycastAll` every frame → enforce **`Physics2D.BoxCastNonAlloc` / `OverlapBoxNonAlloc` with dedicated `LayerMask`s**.
 - Naive instant jump/stop logic with no grace windows → recommend **Coyote Time**, **Jump Buffering**, **Variable Jump Height**, and tuned acceleration curves.
 - Raw locked camera parenting (`camera.transform.parent = player`) → recommend **lookahead + vertical deadzone** smoothing to reduce motion sickness.
@@ -19,7 +20,7 @@ Before writing code, **warn the user and recommend the proper pattern** if the r
 
 ## 1. Physics & Input Separation
 
-- **Sample input in `Update()`:** Read directional axes and latch discrete button presses (`jumpPressed`, `dashPressed`) and releases (`jumpReleased`) every render frame so taps are never dropped between fixed physics steps.
+- **Sample input cleanly (Unity Input System preferred):** Bind `InputActionReference` callbacks (`started` / `canceled`) for discrete presses (`jump`, `dash`) and read continuous movement via `ReadValue<Vector2>()` in `Update()` (or `performed`/`canceled` callbacks), latching flags so taps are never dropped between fixed physics steps. Never subscribe anonymous lambdas—use named methods and unsubscribe symmetrically in `OnDisable()`.
 - **Simulate strictly in `FixedUpdate()`:** Apply `Rigidbody2D` velocities, impulses, gravity scaling, and `NonAlloc` sensor checks inside `FixedUpdate()`, then consume/clear latched input flags carefully inside `FixedUpdate()`.
 - **Data-driven tuning:** Keep speeds, timers, gravity multipliers, and cast dimensions in a **`ScriptableObject`** (or equivalent asset) instead of magic constants.
 - **Unity version note:** Use `Rigidbody2D.linearVelocity` on Unity 6+ (`velocity` on Unity 2022/2023 LTS).
@@ -64,10 +65,16 @@ Use these baseline starting ranges and expose them for designer tuning:
 
 ```csharp
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(Rigidbody2D))]
 public sealed class PlatformerMotor2D : MonoBehaviour
 {
+    [Header("Input (Unity Input System)")]
+    [SerializeField] private InputActionReference _moveAction;
+    [SerializeField] private InputActionReference _jumpAction;
+    [SerializeField] private InputActionReference _dashAction;
+
     [Header("Movement")]
     [SerializeField] private float _maxRunSpeed = 9f;
     [SerializeField] private float _groundAccel = 65f;
@@ -103,7 +110,7 @@ public sealed class PlatformerMotor2D : MonoBehaviour
     private float _baseGravityScale;
     private readonly Collider2D[] _probeHits = new Collider2D[4];
 
-    // Input latched in Update(), consumed in FixedUpdate()
+    // Input latched via Input System callbacks / Update(), consumed in FixedUpdate()
     private float _moveInputX;
     private bool _jumpBufferRequested;
     private bool _jumpCutRequested;
@@ -128,21 +135,48 @@ public sealed class PlatformerMotor2D : MonoBehaviour
         _baseGravityScale = _rb.gravityScale;
     }
 
+    private void OnEnable()
+    {
+        // Note: prefer enabling/disabling the ActionMap on PlayerInput or an InputReader owner.
+        if (_jumpAction != null && _jumpAction.action != null)
+        {
+            _jumpAction.action.started += OnJumpStarted;
+            _jumpAction.action.canceled += OnJumpCanceled;
+        }
+        if (_dashAction != null && _dashAction.action != null)
+        {
+            _dashAction.action.started += OnDashStarted;
+        }
+    }
+
     private void OnDisable()
     {
+        if (_jumpAction != null && _jumpAction.action != null)
+        {
+            _jumpAction.action.started -= OnJumpStarted;
+            _jumpAction.action.canceled -= OnJumpCanceled;
+        }
+        if (_dashAction != null && _dashAction.action != null)
+        {
+            _dashAction.action.started -= OnDashStarted;
+        }
+
         _rb.gravityScale = _baseGravityScale;
         IsInvulnerable = false;
     }
 
     private void Update()
     {
-        _moveInputX = Input.GetAxisRaw("Horizontal");
-        if (Mathf.Abs(_moveInputX) > 0.01f) _facing = _moveInputX > 0f ? 1 : -1;
-
-        if (Input.GetButtonDown("Jump")) _jumpBufferRequested = true;
-        if (Input.GetButtonUp("Jump")) _jumpCutRequested = true;
-        if (Input.GetKeyDown(KeyCode.LeftShift)) _dashRequested = true;
+        if (_moveAction != null && _moveAction.action != null)
+        {
+            _moveInputX = _moveAction.action.ReadValue<Vector2>().x;
+            if (Mathf.Abs(_moveInputX) > 0.01f) _facing = _moveInputX > 0f ? 1 : -1;
+        }
     }
+
+    private void OnJumpStarted(InputAction.CallbackContext context) => _jumpBufferRequested = true;
+    private void OnJumpCanceled(InputAction.CallbackContext context) => _jumpCutRequested = true;
+    private void OnDashStarted(InputAction.CallbackContext context) => _dashRequested = true;
 
     private void FixedUpdate()
     {
@@ -248,13 +282,13 @@ public sealed class PlatformerMotor2D : MonoBehaviour
 }
 ```
 
-> Note: On Unity 2022/2023 LTS, replace `linearVelocity` with `velocity`. When using Unity's new **Input System** package, bind `InputAction` callbacks to latch the same boolean flags in place of legacy `Input.Get*` calls.
+> Note: On Unity 2022/2023 LTS, replace `linearVelocity` with `velocity`. Make sure the owning `PlayerInput` (or an input-reader component) enables the `Gameplay` `InputActionMap`. For throwaway prototypes using the legacy Input Manager, swap the action references for `Input.Get*` polling in `Update()`.
 
 ---
 
 ## 5. Verification Checklist
 
 Before finishing any 2D platformer task:
-- Confirm input sampling is in `Update()` (or Input System callbacks) and `Rigidbody2D` simulation is strictly in `FixedUpdate()`.
+- Confirm input uses the Unity Input System (`InputActionReference` + symmetrical `OnEnable`/`OnDisable` callbacks) and `Rigidbody2D` simulation runs strictly in `FixedUpdate()`.
 - Confirm ground/wall checks use `NonAlloc` queries + `LayerMask`s (no tag strings).
 - Run `python3 scripts/verify_unity.py <path-to-cs-dir>` and verify exit code `0`.

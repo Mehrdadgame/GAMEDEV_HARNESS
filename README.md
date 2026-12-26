@@ -84,7 +84,7 @@ printf '@AGENTS.md\n' > CLAUDE.md
 
 The agent loads skills **on demand** and combines them across domains:
 
-- **Unity systems / UI / ECS:** `unity-architecture-perf`
+- **Unity systems / UI / Input System / ECS:** `unity-architecture-perf`
 - **Unreal C++ / Mass Entity / CommonUI / GAS:** `unreal-architecture-perf`
 - **Game UI/UX (HUDs, menus, focus/gamepad, safe areas, accessibility, localization):** `game-ui-ux` *(combined with `unity-architecture-perf` or `unreal-architecture-perf`, plus `rive-interactive-ui` when animated vector UI is needed)*
 - **Animated vector UI & 2D rigs:** `rive-interactive-ui`
@@ -133,6 +133,7 @@ python3 scripts/verify_unity.py path/to/Assets/Scripts
   - `UNITY105`: `new List<` / `Dictionary<` / `HashSet<` inside hot loops
   - `UNITY106`: `Instantiate` / `Destroy` inside hot loops (recommends `ObjectPool<T>`)
   - `UNITY107`: Interpolated strings (`$"..."`) inside hot loops
+  - `UNITY108`: Legacy `UnityEngine.Input` polling (`Input.GetAxis*`, `Input.GetButton*`, `Input.GetKey*`) — recommends **Unity Input System**
 
 ### Unreal C++ Verifier
 
