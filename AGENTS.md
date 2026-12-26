@@ -51,7 +51,7 @@ Load only the skill(s) relevant to the current task. **Combine skills** whenever
 | Rive, `.riv`, vector UI, animated HUDs/icons, State Machines, View Models/Data Binding, stylized 2D character rigs | `.agents/skills/rive-interactive-ui/SKILL.md` |
 | **Bot AI / NPC AI**, FSM, Behavior Trees, StateTree, Utility AI, GOAP, perception, pathfinding, avoidance, combat tokens, squad/crowd AI | `.agents/skills/bot-ai-architecture/SKILL.md` *(+ combine with `unity-architecture-perf` for ECS/DOTS at 500+ bots, or `unreal-architecture-perf` for Mass Entity + StateTree)* |
 | 2D movement, platformers, wall-sliding, wall-jumping, dash, Coyote Time, jump buffering, `Rigidbody2D`, camera lookahead | `.agents/skills/2d-platformer-mechanics/SKILL.md` |
-| **Rendering, Shaders & VFX**, URP/HDRP, Lumen/Nanite, overdraw, batching, shader variants, lighting, post-processing, mobile GPU budgets | `.agents/skills/rendering-shaders-vfx/SKILL.md` *(+ combine with Unity/Unreal skill for engine specifics)* |
+| **Rendering, Shaders, 3D Budgets & VFX**, URP/HDRP, Lumen/Nanite, mobile/console/PC polygon/draw-call/texture budgets, LODs, occlusion/streaming, collision meshes, overdraw, batching, shader variants, post-processing | `.agents/skills/rendering-shaders-vfx/SKILL.md` *(+ combine with Unity/Unreal skill for engine specifics)* |
 
 ### Quick Combination Examples
 - **Unity animated inventory HUD:** `game-ui-ux` + `unity-architecture-perf` + `rive-interactive-ui`

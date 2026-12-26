@@ -32,7 +32,7 @@ GAMEDEV_HARNESS/
 │       ├── 2d-platformer-mechanics/
 │       │   └── SKILL.md                           # Wall-sliding, Dash, Coyote Time, FixedUpdate physics
 │       └── rendering-shaders-vfx/
-│           └── SKILL.md                           # URP/HDRP, Lumen/Nanite, batching, overdraw, VFX
+│           └── SKILL.md                           # 3D platform budgets, LODs, URP/HDRP, Lumen/Nanite, VFX
 ├── scripts/
 │   ├── verify_unity.py                            # Static analyzer for Unity C# anti-patterns
 │   └── verify_unreal.py                           # Static analyzer for Unreal C++ anti-patterns
@@ -90,7 +90,7 @@ The agent loads skills **on demand** and combines them across domains:
 - **Animated vector UI & 2D rigs:** `rive-interactive-ui`
 - **Bot / NPC AI (FSM, BT, StateTree, Utility AI, GOAP, perception, pathfinding, combat tokens):** `bot-ai-architecture` *(combined with `unity-architecture-perf` for ECS/DOTS at 500+ bots, or `unreal-architecture-perf` for Mass Entity + StateTree)*
 - **2D Platformer movement & camera feel:** `2d-platformer-mechanics`
-- **Rendering, Shaders & VFX (URP/HDRP, Lumen/Nanite, batching, overdraw, GPU budgets):** `rendering-shaders-vfx` *(combined with `unity-architecture-perf` or `unreal-architecture-perf`)*
+- **Rendering, Shaders, 3D Budgets & VFX (Mobile/Console/PC polygons, LODs, ASTC/BC7 textures, colliders, URP/HDRP, Lumen/Nanite, batching, overdraw):** `rendering-shaders-vfx` *(combined with `unity-architecture-perf` or `unreal-architecture-perf`)*
 
 ---
 
