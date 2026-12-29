@@ -3,11 +3,11 @@
 
 Checks recursively for `.cs` files under a target directory (or a single file):
   - Errors (exit code 1): Inside Update(), FixedUpdate(), or LateUpdate():
-      * UNITY001: GetComponent< / GetComponents< / GetComponentInChildren< / GetComponentInParent<
+      * UNITY001: GetComponent< / GetComponents< / GetComponentInChildren< / GetComponentInParent< (plus string/typeof overloads)
       * UNITY002: GameObject.Find / FindWithTag / FindGameObjectWithTag / FindGameObjectsWithTag
       * UNITY003: FindObjectOfType / FindObjectsOfType
       * UNITY004: Camera.main
-      * UNITY005: LINQ (.Where(, .Select(, .ToList()
+      * UNITY005: LINQ (.Where(, .Select(, .SelectMany(, .ToList(, .ToArray(, .ToDictionary(, .OrderBy*(, .GroupBy(, .Distinct(, .Any(, .FirstOrDefault(, .SingleOrDefault(, .LastOrDefault()
       * UNITY006: FindFirstObjectByType / FindAnyObjectByType / FindObjectsByType
       * UNITY007: Allocating Physics/Physics2D queries (*All, Physics.OverlapSphere/Box/Capsule)
   - Warnings (exit code 0, or 1 with --strict):
@@ -15,10 +15,14 @@ Checks recursively for `.cs` files under a target directory (or a single file):
       * UNITY102: Empty Update() / FixedUpdate() / LateUpdate() body (hidden lifecycle cost)
       * UNITY103: SendMessage / BroadcastMessage (anywhere in file; reflection overhead)
       * UNITY104: Debug.Log / LogWarning / LogFormat inside hot loops
-      * UNITY105: new List< / Dictionary< / HashSet< inside hot loops
+      * UNITY105: new List< / Dictionary< / HashSet< / Queue< / Stack< / StringBuilder inside hot loops
       * UNITY106: Instantiate / Destroy inside hot loops (recommends ObjectPool<T>)
-      * UNITY107: Interpolated string ($"...") inside hot loops (GC allocation)
+      * UNITY107: Interpolated string ($"...") or string.Format/Concat inside hot loops (GC allocation)
       * UNITY108: Legacy Input.GetAxis/GetButton/GetKey polling (recommends Unity Input System)
+      * UNITY109: Array allocation (new T[...] / new[]) inside hot loops (GC allocation)
+      * UNITY110: .tag == / .tag != inside hot loops (allocates string; recommends CompareTag)
+      * UNITY111: yield return new WaitForSeconds(Realtime) (anywhere in file; cache WaitForSeconds)
+      * UNITY112: *renderer.material / .materials access (anywhere in file; leaks copy & breaks batching)
 """
 
 from __future__ import annotations
@@ -70,8 +74,8 @@ HOT_LOOP_RULES: Tuple[Rule, ...] = (
     Rule(
         rule_id="UNITY001",
         severity="ERROR",
-        pattern=re.compile(r"\bGetComponent(?:s|InChildren|InParent)?\s*<"),
-        message="Avoid GetComponent<T>() inside {method}(); cache references in Awake() or Start().",
+        pattern=re.compile(r"\bGetComponent(?:s|InChildren|InParent)?\s*(?:<|\(\s*(?:typeof\s*\(|\"))"),
+        message="Avoid GetComponent() inside {method}(); cache references in Awake() or Start().",
     ),
     Rule(
         rule_id="UNITY002",
@@ -94,7 +98,9 @@ HOT_LOOP_RULES: Tuple[Rule, ...] = (
     Rule(
         rule_id="UNITY005",
         severity="ERROR",
-        pattern=re.compile(r"\.(?:Where|Select|ToList)\s*\("),
+        pattern=re.compile(
+            r"\.(?:Where|Select|SelectMany|ToList|ToArray|ToDictionary|OrderBy|OrderByDescending|GroupBy|Distinct|Any|FirstOrDefault|SingleOrDefault|LastOrDefault)\s*\("
+        ),
         message="Avoid LINQ allocations inside {method}(); use a zero-alloc for loop and reusable buffers.",
     ),
     Rule(
@@ -121,14 +127,32 @@ HOT_LOOP_RULES: Tuple[Rule, ...] = (
     Rule(
         rule_id="UNITY105",
         severity="WARNING",
-        pattern=re.compile(r"\bnew\s+(?:List|Dictionary|HashSet)\s*<"),
-        message="Avoid allocating collections inside {method}(); reuse a pre-allocated field and Clear() it.",
+        pattern=re.compile(r"\bnew\s+(?:List|Dictionary|HashSet|Queue|Stack)\s*<|\bnew\s+StringBuilder\b"),
+        message="Avoid allocating collections or StringBuilder inside {method}(); reuse a pre-allocated field and Clear() it.",
     ),
     Rule(
         rule_id="UNITY106",
         severity="WARNING",
         pattern=re.compile(r"\b(?:Instantiate|Destroy|DestroyImmediate)\s*\("),
         message="Avoid Instantiate/Destroy inside {method}(); use UnityEngine.Pool.ObjectPool<T> for frequent spawns.",
+    ),
+    Rule(
+        rule_id="UNITY107",
+        severity="WARNING",
+        pattern=re.compile(r"\b[sS]tring\.(?:Format|Concat)\s*\("),
+        message="Avoid string.Format/Concat allocation inside {method}(); format only when values change.",
+    ),
+    Rule(
+        rule_id="UNITY109",
+        severity="WARNING",
+        pattern=re.compile(r"\bnew(?:\s+[A-Za-z_][\w.]*(?:\s*<[^;{}()]*>)?\s*\[|\s*\[\s*\])"),
+        message="Avoid array allocation (new T[...]) inside {method}(); reuse a pre-allocated buffer field.",
+    ),
+    Rule(
+        rule_id="UNITY110",
+        severity="WARNING",
+        pattern=re.compile(r"\.tag\s*(?:==|!=)"),
+        message="Avoid .tag == / != inside {method}() (allocates a string copy); use CompareTag() or LayerMask.",
     ),
 )
 
@@ -150,6 +174,18 @@ FILE_WIDE_RULES: Tuple[Rule, ...] = (
         severity="WARNING",
         pattern=re.compile(r"\b(?:UnityEngine\.)?Input\.(?:GetAxis(?:Raw)?|GetButton(?:Down|Up)?|GetKey(?:Down|Up)?)\s*\("),
         message="Avoid legacy UnityEngine.Input polling; prefer the Unity Input System (InputAction / InputActionReference).",
+    ),
+    Rule(
+        rule_id="UNITY111",
+        severity="WARNING",
+        pattern=re.compile(r"\byield\s+return\s+new\s+WaitForSeconds(?:Realtime)?\s*\("),
+        message="Avoid allocating WaitForSeconds inside yield return; cache it in a field (or reuse one instance).",
+    ),
+    Rule(
+        rule_id="UNITY112",
+        severity="WARNING",
+        pattern=re.compile(r"(?:GetComponent\s*<\s*\w*Renderer\s*>\s*\(\s*\)|\b\w*[Rr]enderer)\s*\.\s*materials?\b"),
+        message="Avoid *renderer.material(s) (clones material, leaks memory, breaks batching); use sharedMaterial, GPU Instancing, or MaterialPropertyBlock (non-SRP-batched).",
     ),
 )
 

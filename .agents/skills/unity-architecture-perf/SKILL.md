@@ -85,13 +85,17 @@ public partial struct ProjectileMoveSystem : ISystem
 Managed allocations in per-frame loops trigger Boehm GC stop-the-world spikes that break 60/120 FPS frame pacing.
 
 ### Strictly Banned Inside `Update`, `FixedUpdate`, and `LateUpdate`
-- `GetComponent<T>()`, `GetComponents<T>()`, `GetComponentInChildren<T>()`, `GetComponentInParent<T>()`
+- `GetComponent<T>()`, `GetComponents<T>()`, `GetComponentInChildren<T>()`, `GetComponentInParent<T>()` (including string/typeof overloads)
 - `GameObject.Find(...)`, `GameObject.FindWithTag(...)`, `GameObject.FindGameObjectsWithTag(...)`
 - `FindObjectOfType<T>()`, `FindObjectsOfType<T>()` (and `FindFirstObjectByType` / `FindObjectsByType` in loops)
 - `Camera.main` (cache in `Awake()`/`Start()` or listen for camera-switch events)
-- **LINQ** (`.Where(`, `.Select(`, `.ToList(`, `.OrderBy(`, etc.) — allocates enumerators, delegates, closures, and collections
-- String concatenation (`+`) or interpolation (`$""`) for UI/debug output every frame
-- Boxing value types, capturing closures inside lambdas, or allocating `new T[]` / `new List<T>()` per frame
+- **LINQ** (`.Where(`, `.Select(`, `.SelectMany(`, `.ToList(`, `.ToArray(`, `.OrderBy(`, `.GroupBy(`, `.Distinct(`, `.Any(`, `.FirstOrDefault(`, etc.) — allocates enumerators, delegates, closures, and collections
+- String concatenation (`+`), interpolation (`$""`), or `string.Format`/`Concat` for UI/debug output every frame
+- `.tag ==` / `.tag !=` (allocates a string copy every call; use `CompareTag()` or `LayerMask`)
+- Boxing value types, capturing closures inside lambdas, or allocating `new T[]` / `new List<T>()` / `new StringBuilder()` per frame
+- `yield return new WaitForSeconds(...)` in repeating coroutines (cache instances in fields) and `renderer.material` (clones the material and breaks batching; use `sharedMaterial`, GPU Instancing, or `MaterialPropertyBlock`)
+
+> *Stack vs. heap nuance:* Declaring local value types inside `Update()` (e.g., `float dt = Time.deltaTime;`, `int i = 0;`, `Vector3 dir = ...;`) lives on the stack/registers and causes **zero** GC pressure—never avoid clean value-type locals. Target **heap allocations** and expensive lookups instead.
 
 ### Required Physics Pattern: `NonAlloc` Queries
 Pre-allocate fixed-size hit/collider arrays as fields and reuse them every frame:

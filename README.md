@@ -118,11 +118,11 @@ python3 scripts/verify_unity.py path/to/Assets/Scripts
 ```
 
 - **Errors (exit code `1`):** Inside `Update`, `FixedUpdate`, or `LateUpdate`:
-  - `UNITY001`: `GetComponent<` / `GetComponents<` / `GetComponentInChildren<` / `GetComponentInParent<`
+  - `UNITY001`: `GetComponent<` / `GetComponents<` / `GetComponentInChildren<` / `GetComponentInParent<` (plus string/`typeof` overloads)
   - `UNITY002`: `GameObject.Find` / `FindWithTag` / `FindGameObjectWithTag` / `FindGameObjectsWithTag`
   - `UNITY003`: `FindObjectOfType` / `FindObjectsOfType`
   - `UNITY004`: `Camera.main`
-  - `UNITY005`: LINQ (`.Where(`, `.Select(`, `.ToList(`)
+  - `UNITY005`: LINQ (`.Where(`, `.Select(`, `.SelectMany(`, `.ToList(`, `.ToArray(`, `.ToDictionary(`, `.OrderBy*(`, `.GroupBy(`, `.Distinct(`, `.Any(`, `.FirstOrDefault(`, `.SingleOrDefault(`, `.LastOrDefault(`)
   - `UNITY006`: `FindFirstObjectByType` / `FindAnyObjectByType` / `FindObjectsByType`
   - `UNITY007`: Allocating physics queries (`Physics.*All`, `Physics.OverlapSphere/Box/Capsule`, `Physics2D.*All`)
 - **Warnings (exit code `0`, or `1` with `--strict`):**
@@ -130,10 +130,14 @@ python3 scripts/verify_unity.py path/to/Assets/Scripts
   - `UNITY102`: Empty `Update()` / `FixedUpdate()` / `LateUpdate()` methods
   - `UNITY103`: `SendMessage` / `BroadcastMessage`
   - `UNITY104`: `Debug.Log` / `LogWarning` / `LogFormat` inside hot loops
-  - `UNITY105`: `new List<` / `Dictionary<` / `HashSet<` inside hot loops
+  - `UNITY105`: `new List<` / `Dictionary<` / `HashSet<` / `Queue<` / `Stack<` / `StringBuilder` inside hot loops
   - `UNITY106`: `Instantiate` / `Destroy` inside hot loops (recommends `ObjectPool<T>`)
-  - `UNITY107`: Interpolated strings (`$"..."`) inside hot loops
+  - `UNITY107`: Interpolated strings (`$"..."`) or `string.Format`/`Concat` inside hot loops
   - `UNITY108`: Legacy `UnityEngine.Input` polling (`Input.GetAxis*`, `Input.GetButton*`, `Input.GetKey*`) — recommends **Unity Input System**
+  - `UNITY109`: Array allocations (`new T[...]`, `new[]`) inside hot loops
+  - `UNITY110`: `.tag ==` / `.tag !=` inside hot loops (allocates string copy; recommends `CompareTag()`)
+  - `UNITY111`: `yield return new WaitForSeconds(Realtime)` (recommends caching in a field)
+  - `UNITY112`: `*renderer.material` / `.materials` access (clones material, leaks memory, breaks batching)
 
 ### Unreal C++ Verifier
 
